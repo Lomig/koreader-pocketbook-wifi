@@ -41,6 +41,20 @@ local SETTLE_SECONDS = 8
 -- hook below.
 local clear_cycle
 
+-- The "Connecting to Wi-Fi…" InfoMessage that beforeWifiAction shows for a
+-- sync-started connect. Stock code only closes it from the connectivity
+-- check, which never runs when the silent connect gives up (no known
+-- network around): it would then sit on screen until tapped. Closed from
+-- the turnOffWifi hook, which that give-up path goes through.
+local connect_info
+
+local function closeConnectInfo()
+    if connect_info and UIManager:isWidgetShown(connect_info) then
+        UIManager:close(connect_info)
+    end
+    connect_info = nil
+end
+
 userpatch.registerPatchPluginFunc("bookorbit", function(plugin)
     local cycle_active = false
     -- cycle_source: which event started the current sync-owned wifi session
@@ -105,6 +119,7 @@ userpatch.registerPatchPluginFunc("bookorbit", function(plugin)
         NetworkMgr._bookorbit_cycle_hooked = true
         local orig_turnOffWifi = NetworkMgr.turnOffWifi
         NetworkMgr.turnOffWifi = function(self, ...)
+            closeConnectInfo()
             if clear_cycle then clear_cycle() end
             return orig_turnOffWifi(self, ...)
         end
@@ -130,7 +145,8 @@ userpatch.registerPatchPluginFunc("bookorbit", function(plugin)
                 scheduleOff()
                 -- When the connection lands, the plugin's _onNetworkConnected
                 -- drains the outbox; the drain below just records the entry.
-                NetworkMgr:beforeWifiAction()
+                local info = NetworkMgr:beforeWifiAction()
+                connect_info = type(info) == "table" and info or nil
             elseif cycle_active then
                 scheduleOff()
             end
